@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="en" data-mode="dark">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>hush</title>
+<style>
+/* Hush design tokens, taken from the approved design set (STEP 1, approved 16 Dec 2026).
+   Monochrome only. Every screen is drawn for both modes. */
+:root{
+  --bg:#000; --surface:#0c0c0c; --raise:#141414;
+  --line:#1e1e1e; --line2:#2a2a2a; --hair:#242424; --fill:#1a1a1a;
+  --tx:#fff; --tx2:#8a8a8a; --tx3:#4d4d4d; --inv:#000;
+  --r-bub:22px; --r-card:16px; --r-pill:28px;
+  --pad-screen:26px; --pad-list:24px; --gutter:16px;
+  --t-title:22px; --t-h1:27px; --t-name:15px; --t-body:14.5px; --t-meta:12.5px; --t-cap:9px;
+  --dur-fast:180ms; --dur:300ms; --dur-slow:400ms; --ease:cubic-bezier(.22,.61,.36,1);
+}
+body[data-mode="light"]{
+  --bg:#fff; --surface:#f4f4f4; --raise:#ececec;
+  --line:#e2e2e2; --line2:#d2d2d2; --hair:#e8e8e8; --fill:#efefef;
+  --tx:#0a0a0a; --tx2:#6b6b6b; --tx3:#9a9a9a; --inv:#fff;
+}
+/* message bubble, the chosen treatment: outline in, solid out */
+.bub{max-width:74%;padding:11px 15px;border-radius:var(--r-bub);font-size:var(--t-body);line-height:1.42;margin-bottom:3px}
+.bub.in{background:transparent;border:1px solid var(--hair)}
+.bub.out{background:var(--tx);color:var(--inv);margin-left:auto}
+
+</style>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html{height:100%}body{height:844px}
+body{background:var(--bg);color:var(--tx);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;position:relative}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+.screen.enter{animation:in var(--dur) var(--ease) both}
+.screen.leave{animation:out var(--dur) var(--ease) both}
+@keyframes in{from{transform:translateX(18px);opacity:0}to{transform:none;opacity:1}}
+@keyframes out{from{transform:none;opacity:1}to{transform:translateX(-8px);opacity:0}}
+.status{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:12px;color:var(--tx2)}
+.sig{display:flex;align-items:flex-end;gap:3px;height:11px}
+.sig i{display:block;width:3px;background:var(--tx2);border-radius:1px}
+.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:7px}.sig i:nth-child(3){height:11px}
+header{flex:none;display:flex;align-items:center;gap:12px;padding:8px var(--pad-list) 18px}
+header h1{font-size:var(--t-title);font-weight:500;letter-spacing:-.016em}
+header .grow{flex:1}
+.disc{width:34px;height:34px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;color:var(--tx2);flex:none}
+.disc svg{width:16px;height:16px}
+.me{width:32px;height:32px;border-radius:50%;background:var(--fill);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--tx2);flex:none}
+.list{flex:1;overflow:auto;padding:0 var(--pad-list)}
+.row{display:flex;align-items:center;gap:14px;padding:12px 0;cursor:pointer}
+.av{width:44px;height:44px;border-radius:50%;background:var(--fill);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--tx2);flex:none}
+.mid{flex:1;min-width:0}
+.nm{font-size:var(--t-name);font-weight:500;letter-spacing:-.005em}
+.ms{font-size:13px;color:var(--tx2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.right{text-align:right;flex:none}
+.tm{font-size:10px;color:var(--tx3);letter-spacing:.04em}
+.badge{display:inline-flex;min-width:18px;height:18px;border-radius:9px;background:var(--tx);color:var(--inv);font-size:10.5px;align-items:center;justify-content:center;margin-top:6px;padding:0 5px}
+nav{flex:none;display:flex;border-top:1px solid var(--hair);padding:10px 0 22px}
+nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--tx3);font-size:var(--t-cap);letter-spacing:.1em;text-decoration:none}
+nav a.on{color:var(--tx)}
+nav a svg{width:20px;height:20px}
+header.chat{padding:6px var(--pad-list) 14px;border-bottom:1px solid var(--hair);background:var(--bg);position:relative;z-index:3}
+header .icon{width:20px;height:20px;color:var(--tx2);display:flex;align-items:center;justify-content:center}
+header .icon svg{width:18px;height:18px}
+.acts{display:flex;align-items:center;gap:18px;flex:none}
+.who{flex:1;min-width:0;display:flex;flex-direction:column}
+.who .nm{font-size:15px;font-weight:500;letter-spacing:-.005em;display:block;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who .st{font-size:11px;color:var(--tx3);margin-top:3px;letter-spacing:.02em;display:block}
+.thread{flex:1;overflow:auto;padding:16px var(--pad-list) 8px;display:flex;flex-direction:column;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 14px);mask-image:linear-gradient(to bottom,transparent 0,#000 14px)}
+.day{align-self:center;font-size:var(--t-cap);letter-spacing:.14em;color:var(--tx3);margin:0 0 14px;padding:8px 12px}
+.threadwrap{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
+.daybar{position:absolute;top:6px;left:0;right:0;display:flex;justify-content:center;pointer-events:none;opacity:0;transition:opacity var(--dur-fast) var(--ease);z-index:2}
+.daybar.on{opacity:1}
+.daybar span{font-size:var(--t-cap);letter-spacing:.14em;color:var(--tx3);background:var(--bg);padding:6px 12px;border-radius:12px}
+.grp{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:14px}
+.grp.out{align-items:flex-end}
+.bub{max-width:74%;padding:11px 15px;border-radius:var(--r-bub);font-size:var(--t-body);line-height:1.42}
+.bub.voice-b{width:78%;max-width:78%;padding:8px 14px 8px 8px}
+.bub.in{background:transparent;border:1px solid var(--hair)}
+.bub.out{background:var(--tx);color:var(--inv)}
+.stamp{font-size:10px;color:var(--tx3);letter-spacing:.04em;margin-top:6px}
+.voice{display:flex;align-items:center;gap:12px;width:100%}
+.voice .play{position:relative;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.voice .play::before{content:"";position:absolute;inset:0;border:1px solid currentColor;border-radius:50%;opacity:.32}
+.voice .play::after{content:"";position:absolute;inset:-7px;border-radius:50%}
+.voice .play svg{width:26px;height:26px;opacity:.95;transform:translateX(-1.25px)}
+.wave{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px;height:20px}
+.wave i{flex:1 1 0;min-width:1.5px;display:block;background:currentColor;border-radius:1px;opacity:.32}
+.wave i.p{opacity:.95}
+.voice .dur{font-size:11px;opacity:.7;flex:none;font-variant-numeric:tabular-nums}
+.composer{flex:none;display:flex;align-items:center;gap:10px;padding:10px var(--pad-list) 26px;border-top:1px solid var(--hair)}
+.field{flex:1 1 auto;min-width:0;height:38px;border:1px solid var(--hair);border-radius:var(--r-pill);display:flex;align-items:center;padding:0 16px;font-size:13.5px;color:var(--tx);background:transparent;outline:none;-webkit-appearance:none}
+.field::placeholder{color:var(--tx3)}
+.ctl{position:relative;width:34px;height:34px;border-radius:50%;background:var(--tx);color:var(--inv);flex:none;touch-action:none;user-select:none;-webkit-user-select:none}
+.ctl{display:flex;align-items:center;justify-content:center}
+.ctl svg{width:16px;height:16px}
+.ctl.swap svg{animation:swap 160ms var(--ease)}
+@keyframes swap{from{opacity:.25;transform:scale(.6)}to{opacity:1;transform:none}}
+.ctl[data-rec="1"]{transform:scale(1.12)}
+.recbar{flex:1 1 auto;min-width:0;height:38px;display:none;align-items:center;gap:8px;padding:0 4px;font-size:13px;color:var(--tx2)}
+.recbar.on{display:flex}
+.recbar .dot{width:7px;height:7px;border-radius:50%;background:var(--tx);animation:pulse 1s infinite}
+.recbar .t{font-variant-numeric:tabular-nums;color:var(--tx)}
+.recbar .hint{margin-left:auto;font-size:11px;color:var(--tx3);letter-spacing:.04em}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.plane svg{width:16px;height:16px}
+.atop{display:flex;align-items:center;padding:6px var(--pad-list) 0;flex:none}
+.atop .icon{width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--tx2);margin-left:-9px;flex:none}
+.atop .icon svg{width:19px;height:19px}
+.auth{flex:1;display:flex;flex-direction:column;padding:0 var(--pad-list);min-height:0}
+.auth .grow{flex:1}
+.ttl{display:flex;align-items:center;gap:9px;font-size:22px;font-weight:300;letter-spacing:-.015em;margin-top:22px}
+.ttl .icon{width:15px;height:15px;color:var(--tx2);display:flex;flex:none}
+.ttl .icon svg{width:15px;height:15px}
+.asub{font-size:13px;color:var(--tx2);margin-top:10px;line-height:1.55}
+.afld{margin-top:26px;border-bottom:1px solid var(--hair);padding-bottom:12px;display:flex;align-items:center;gap:2px}
+.afld input{flex:1;min-width:0;background:transparent;border:0;outline:none;font-family:inherit;font-size:16px;color:var(--tx);padding:0;letter-spacing:.02em;height:22px}
+.afld input::placeholder{color:var(--tx3);letter-spacing:.02em}
+.afld .at{font-size:16px;color:var(--tx3);flex:none}
+.afld .eye{width:17px;height:17px;color:var(--tx3);margin-left:10px;flex:none;display:flex;cursor:pointer}
+.amsg{font-size:11.5px;color:var(--tx);opacity:.9;margin-top:12px;line-height:1.5;min-height:17px}
+.abot{flex:none;padding:0 var(--pad-list) 30px}
+.btn{height:50px;border-radius:25px;background:var(--tx);color:var(--inv);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:500;letter-spacing:.01em;transition:opacity var(--dur-fast) var(--ease)}
+.btn[disabled]{opacity:.4}
+.lnk{text-align:center;font-size:12px;color:var(--tx2);margin-top:18px}
+.lnk2{text-align:center;font-size:11px;color:var(--tx3);margin-top:20px;letter-spacing:.02em}.ptop{display:flex;align-items:center;padding:6px var(--pad-list) 0;flex:none}
+.ptop .icon{width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--tx2);flex:none}
+.ptop .icon svg{width:19px;height:19px}
+.ptop .icon.l{margin-left:-9px}
+.ptop .icon.r{margin-right:-9px}
+.phead{display:flex;flex-direction:column;align-items:center;padding:14px var(--pad-list) 0;flex:none}
+.avbig{width:92px;height:92px;border-radius:50%;border:1px solid var(--hair);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:300;color:var(--tx2)}
+.pname{font-size:23px;font-weight:300;letter-spacing:-.02em;margin-top:20px}
+.phandle{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--tx3);margin-top:9px}
+.stats{display:flex;align-items:center;margin-top:26px;width:100%}
+.stat{flex:1;text-align:center}
+.stat .n{font-size:17px;font-weight:300}
+.stat .l{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--tx3);margin-top:7px}
+.vline{width:1px;height:26px;background:var(--hair)}
+.pbtns{display:flex;gap:10px;width:100%;margin-top:28px}
+.pbtns .btn{flex:1;height:44px}
+.btn.ghost{background:transparent;color:var(--tx);border:1px solid var(--line2)}
+.pbody{flex:1;overflow:auto;min-height:0}
+.sec{padding:26px var(--pad-list) 6px}
+.micro{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--tx3)}
+.srow{display:grid;grid-template-columns:19px 1fr auto 15px;column-gap:16px;align-items:center;padding:17px var(--pad-list);font-size:15px;letter-spacing:-.005em;cursor:pointer}
+.srow .i{width:19px;height:19px;color:var(--tx2);display:flex}
+.srow .i svg{width:19px;height:19px}
+.srow .val{font-size:12.5px;color:var(--tx3);text-align:right;white-space:nowrap}
+.srow .chev{width:15px;height:15px;color:var(--tx3);display:flex}
+.srow .chev svg{width:15px;height:15px}
+.hair{height:1px;background:linear-gradient(90deg,var(--hair),var(--hair) 76%,transparent);flex:none}
+.hair.inset{margin-left:var(--pad-list)}.codebox{border:1px solid var(--line);border-radius:16px;padding:24px 18px;margin-top:30px;text-align:center}
+.code{font-size:21px;letter-spacing:.24em;margin-right:-.24em;font-weight:300;font-variant-numeric:tabular-nums}
+.codenote{font-size:11px;color:var(--tx3);margin-top:14px;letter-spacing:.02em;line-height:1.5}.bub.media{padding:0;border:0;overflow:hidden;width:64%;max-width:64%;background:transparent;position:relative}
+.bub.media img{display:block;width:100%;height:auto;border-radius:var(--r-bub)}
+.bub.media .vplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.bub.media .vplay .play{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.55);background:rgba(0,0,0,.32);color:#fff;display:flex;align-items:center;justify-content:center}
+.bub.media .vplay .play svg{width:26px;height:26px;transform:translateX(-1.25px)}
+.bub.media .vdur{position:absolute;right:10px;bottom:10px;font-size:10px;letter-spacing:.06em;color:#fff;background:rgba(0,0,0,.5);padding:2px 7px;border-radius:9px}
+.viewer{position:absolute;inset:0;background:#000;z-index:20;display:flex;align-items:center;justify-content:center}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer .vclose{position:absolute;top:50px;right:16px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;color:#fff;opacity:.85}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+// Hush preview, built as one file so it can be served from anywhere.
+// Hush icon set, drawn for the rebuild. 20x20 grid, 1.25 stroke, butt caps, miter joins.
+// One rule everywhere: built from the wave bars and the plane, no system glyphs.
+const icons = {
+  back: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M12.5 4L6 10l6.5 6"/></svg>`,
+  bell: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M5 13.5h10l-1.5-2.5V9a3.5 3.5 0 10-7 0v2L5 13.5z"/><path d="M8.5 16h3"/></svg>`,
+  call: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M4.5 3.5h3l1.3 3.7-1.8 1.2a9.6 9.6 0 004.6 4.6l1.2-1.8 3.7 1.3v3a1 1 0 01-1.1 1A14.4 14.4 0 013.5 4.6a1 1 0 011-1.1z"/></svg>`,
+  camera: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M2.5 7h3l1.5-2h6L14.5 7h3v9.5h-15z"/><circle cx="10" cy="11.5" r="3"/></svg>`,
+  chats: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M3 5.5h14v9H8.5L5 18v-3.5H3z"/><path d="M6.5 9h7M6.5 11.5h4"/></svg>`,
+  check: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M4 10.5l4 4 8-8"/></svg>`,
+  chev: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M8 5l5 5-5 5"/></svg>`,
+  clock: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><circle cx="10" cy="10" r="6.25"/><path d="M10 6.5V10l3 2"/></svg>`,
+  close: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M5 5l10 10M15 5L5 15"/></svg>`,
+  dots: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M4 10h.01M10 10h.01M16 10h.01" stroke-width="2"/></svg>`,
+  edit: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M3 17l1-4 9.5-9.5 3 3L7 16z"/><path d="M12.5 4.5l3 3"/></svg>`,
+  eye: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M2.5 10s3-4.75 7.5-4.75S17.5 10 17.5 10s-3 4.75-7.5 4.75S2.5 10 2.5 10z"/><circle cx="10" cy="10" r="2.35"/></svg>`,
+  eyeoff: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M2.5 10s3-4.75 7.5-4.75S17.5 10 17.5 10s-3 4.75-7.5 4.75S2.5 10 2.5 10z"/><circle cx="10" cy="10" r="2.35"/><path d="M3.5 16.5l13-13"/></svg>`,
+  friends: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><circle cx="7.5" cy="8" r="3"/><circle cx="13" cy="8" r="3"/><path d="M2.5 16c.6-2.4 2.5-3.5 5-3.5M17.5 16c-.6-2.4-2.5-3.5-5-3.5"/></svg>`,
+  heart: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M10 16.5C5 13 3 10.5 3 8a3.5 3.5 0 016-2.5A3.5 3.5 0 0117 8c0 2.5-2 5-7 8.5z"/></svg>`,
+  key: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><circle cx="6.5" cy="10" r="3.25"/><path d="M9.75 10h7.5M14.75 10v3M17.25 10v2.2"/></svg>`,
+  lock: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><rect x="4.5" y="9" width="11" height="7.5"/><path d="M7 9V6.5a3 3 0 016 0V9"/></svg>`,
+  mic: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><rect x="7.5" y="3" width="5" height="9"/><path d="M4.5 10.5a5.5 5.5 0 0011 0M10 16v2"/></svg>`,
+  mute: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M4 12V8h3l4-3v10l-4-3H4z"/><path d="M14 7.5l4 5M18 7.5l-4 5"/></svg>`,
+  plane: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="miter"><path d="M17.5 2.5L2.5 8.75l5.8 2.1 2.1 5.8z"/><path d="M17.5 2.5L8.3 10.85"/></svg>`,
+  play: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M7.4 5.4L15.4 10L7.4 14.6z"/></svg>`,
+  plus: `<svg viewBox="0 0 20 20" fill="none"><path d="M9.25 3.5h1.5v13h-1.5z" fill="currentColor"/><path d="M3.5 9.25h13v1.5h-13z" fill="currentColor"/></svg>`,
+  reply: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M8 6L3 10l5 4V11h4a4 4 0 014 4v1"/></svg>`,
+  search: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><circle cx="9" cy="9" r="5.25"/><path d="M13 13l4 4"/></svg>`,
+  send: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M17.5 2.5L2.5 8.75l5.8 2.1 2.1 5.8z"/><path d="M17.5 2.5L8.3 10.85"/></svg>`,
+  sound: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M4 11v-2M7 14.5V5.5M10 12.5v-5M13 15.5V4.5M16 10.5v-1"/></svg>`,
+  speaker: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M3 8h3l4-3v10l-4-3H3z"/><path d="M13 7.5a4 4 0 010 5"/><path d="M15.5 5.5a7 7 0 010 9"/></svg>`,
+  storage: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><path d="M4 6h12M4 10h9M4 14h12"/></svg>`,
+  theme: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><circle cx="10" cy="10" r="6.25"/><path d="M10 3.75v12.5" /><path d="M10 3.75a6.25 6.25 0 010 12.5z" fill="currentColor" stroke="none"/></svg>`,
+  video: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><rect x="2.5" y="6" width="10.5" height="8"/><path d="M13 10l4.5-2.5v9L13 14"/></svg>`,
+  videos: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><rect x="2.5" y="4.5" width="15" height="11"/><path d="M8.5 8l4 2-4 2z"/></svg>`,
+  you: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter" ><circle cx="10" cy="7" r="3.25"/><path d="M4 16.5c1-2.8 3.2-4 6-4s5 1.2 6 4"/></svg>`,
+};
+const icon = (name) => icons[name] || '';
+
+// Hush router. One stack, hash based so it works on any static host with no server rules
+// (the preview host is plain GitHub Pages). Every screen has a name and optional params,
+// and going back restores the previous entry rather than pushing a new one, so the phone's
+// back gesture behaves the same as the in-app back arrow.
+
+function parse(path) {
+  const clean = String(path || '').replace(/^#/, '').replace(/^\/+/, '');
+  const [name, ...rest] = clean.split('/');
+  return { name: name || 'chats', params: rest };
+}
+
+function toPath(route) {
+  const params = route.params && route.params.length ? '/' + route.params.join('/') : '';
+  return `#/${route.name}${params}`;
+}
+
+function createRouter({ start = 'chats', onChange = () => {}, setHash, getHash } = {}) {
+  const stack = [{ name: start, params: [] }];
+  const emit = () => onChange(current(), stack.length > 1);
+
+  function current() { return stack[stack.length - 1]; }
+
+  function apply(route, { replace = false } = {}) {
+    if (replace) stack[stack.length - 1] = route;
+    else stack.push(route);
+    if (setHash) setHash(toPath(route));
+    emit();
+    return route;
+  }
+
+  return {
+    current,
+    depth: () => stack.length,
+    canGoBack: () => stack.length > 1,
+
+    // forward navigation; the same screen twice in a row is ignored
+    go(name, ...params) {
+      const c = current();
+      if (c.name === name && c.params.join('/') === params.join('/')) return c;
+      return apply({ name, params });
+    },
+
+    // back: pop the stack; at the root, stay put and report that there is nowhere to go
+    back() {
+      if (stack.length <= 1) return false;
+      stack.pop();
+      if (setHash) setHash(toPath(current()));
+      emit();
+      return true;
+    },
+
+    // a tab tap resets to that tab instead of stacking, like the bottom bar should
+    reset(name, ...params) {
+      stack.length = 0;
+      stack.push({ name, params });
+      if (setHash) setHash(toPath({ name, params }));
+      emit();
+      return current();
+    },
+
+    // the browser's own back button or a pasted link
+    sync(hash) {
+      const r = parse(hash);
+      stack.length = 0;
+      stack.push(r);
+      emit();
+      return r;
+    },
+  };
+}
+
+// Hush accounts. The app has no email sign-up: a username is the account, and the
+// backend sees username@hush.local. Same scheme as the current live app, so existing
+// accounts keep working after the update.
+
+const EMAIL_DOMAIN = 'hush.local';
+const USERNAME_RE = /^[a-z0-9._]{3,20}$/;
+
+function normalizeUsername(raw) {
+  return String(raw || '').trim().toLowerCase().replace(/^@/, '');
+}
+
+function emailFor(username) {
+  return `${normalizeUsername(username)}@${EMAIL_DOMAIN}`;
+}
+
+function validate({ mode = 'in', username, password }) {
+  const u = normalizeUsername(username);
+  if (!u) return 'Pick a username first.';
+  if (!USERNAME_RE.test(u)) return 'Usernames are 3-20 characters: lowercase letters, numbers, dots or underscores.';
+  if (!password) return 'Enter your password.';
+  if (mode === 'up' && password.length < 8) return 'Password needs at least 8 characters.';
+  if (mode === 'in' && password.length < 1) return 'Enter your password.';
+  return null;
+}
+
+// the backend's messages are for developers; these are for a person
+function mapAuthError(err) {
+  const m = String((err && (err.message || err.error_description)) || '').toLowerCase();
+  if (m.includes('invalid login')) return 'That username and password do not match.';
+  if (m.includes('already registered') || m.includes('already exists')) return 'That username is taken. Try another.';
+  if (m.includes('password should be')) return 'Password needs at least 8 characters.';
+  if (m.includes('rate limit') || m.includes('too many')) return 'Too many tries. Wait a minute and try again.';
+  if (m.includes('fetch') || m.includes('network')) return 'No connection. Try again when you are back online.';
+  return 'Something went wrong. Try again.';
+}
+
+function createAuth(db) {
+  return {
+    async available(username) {
+      const u = normalizeUsername(username);
+      if (!USERNAME_RE.test(u)) return false;
+      const { data, error } = await db.rpc('username_available', { u });
+      if (error) return true;              // let the unique index be the judge
+      return data !== false;
+    },
+
+    async signUp({ username, password, display }) {
+      const u = normalizeUsername(username);
+      const { data, error } = await db.auth.signUp({
+        email: emailFor(u),
+        password,
+        options: { data: { username: u, display_name: (display || '').trim() || u } },
+      });
+      if (error) throw new Error(mapAuthError(error));
+      if (!data.session) throw new Error('Account made, but sign-in did not start. Try signing in.');
+      return data.session;
+    },
+
+    async signIn({ username, password }) {
+      const { data, error } = await db.auth.signInWithPassword({ email: emailFor(username), password });
+      if (error) throw new Error(mapAuthError(error));
+      return data.session;
+    },
+
+    // one screen, like the live app: a known username signs in, a free one makes the account
+    async submit({ username, password, display }) {
+      const u = normalizeUsername(username);
+      const problem = validate({ mode: 'in', username: u, password });
+      if (problem) throw new Error(problem);
+      const free = await this.available(u);
+      if (free) return { created: true, session: await this.signUp({ username: u, password, display }) };
+      return { created: false, session: await this.signIn({ username: u, password }) };
+    },
+
+    async resetPassword(username) {
+      const { error } = await db.auth.resetPasswordForEmail(emailFor(username));
+      if (error) throw new Error(mapAuthError(error));
+      return true;
+    },
+
+    async signOut() { await db.auth.signOut(); },
+  };
+}
+
+// Hush's client for the backend that already exists: the same project, the same
+// publishable key and the same endpoints the live app calls, so every account and
+// every row carries over when the update lands. Nothing here needs a server key.
+
+const SESSION_KEY = 'hush.session';
+
+function memoryStore() {
+  let v = null;
+  return { get: () => v, save: (s) => { v = s; }, clear: () => { v = null; } };
+}
+
+function browserStore() {
+  try {
+    if (typeof localStorage === 'undefined') return memoryStore();
+    return {
+      get() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; } },
+      save(s) { try { localStorage.setItem(SESSION_KEY, JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, user: s.user })); } catch {} },
+      clear() { try { localStorage.removeItem(SESSION_KEY); } catch {} },
+    };
+  } catch { return memoryStore(); }
+}
+
+function createDb({ url, key, fetchImpl = fetch, sessionStore = browserStore() }) {
+  const send = (path, body, extra = {}) => fetchImpl(url + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', apikey: key, ...extra },
+    body: JSON.stringify(body),
+  });
+  const signed = () => ({ authorization: 'Bearer ' + key });
+  const readJson = async (res) => { try { return await res.json(); } catch { return {}; } };
+  const failed = (body) => ({
+    data: null,
+    error: { message: body.error_description || body.msg || body.error || 'request failed' },
+  });
+
+  return {
+    // the session as stored, so a caller can hand its token to a call that needs one
+    session() { return sessionStore.get(); },
+
+    // a plain table read, the same PostgREST calls the live app makes
+    async select(table, params = {}, { token = null } = {}) {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(params)) if (v != null && v !== '') qs.set(k, String(v));
+      const res = await fetchImpl(url + '/rest/v1/' + table + '?' + qs.toString(), {
+        headers: { apikey: key, authorization: 'Bearer ' + (token || key) },
+      });
+      const body = await readJson(res);
+      if (!res.ok) return { data: null, error: { message: (body && (body.message || body.hint)) || 'request failed' } };
+      return { data: Array.isArray(body) ? body : [], error: null };
+    },
+
+    // username_available(u) is the function the live app already calls; anything that
+    // reads or writes a person's own rows needs their token, not the publishable key
+    async rpc(name, args, { token = null } = {}) {
+      const res = await send('/rest/v1/rpc/' + name, args, token ? { authorization: 'Bearer ' + token } : signed());
+      if (!res.ok) return { data: null, error: { message: await res.text() } };
+      return { data: await readJson(res), error: null };
+    },
+
+    auth: {
+      async signInWithPassword({ email, password }) {
+        const res = await send('/auth/v1/token?grant_type=password', { email, password });
+        const body = await readJson(res);
+        if (!res.ok) return failed(body);
+        sessionStore.save(body);
+        return { data: { session: body }, error: null };
+      },
+
+      async signUp({ email, password, options }) {
+        const res = await send('/auth/v1/signup', { email, password, data: options && options.data });
+        const body = await readJson(res);
+        if (!res.ok) return failed(body);
+        // a project with confirmation switched off hands back a session straight away
+        const session = body.access_token ? body : null;
+        if (session) sessionStore.save(session);
+        return { data: { session }, error: null };
+      },
+
+      // there is no mailbox behind hush.local, so a reset goes through the recovery code
+      async resetPasswordForEmail() {
+        return { error: { message: 'use the recovery code' } };
+      },
+
+      async signOut() { sessionStore.clear(); },
+      async getSession() { return { data: { session: sessionStore.get() } }; },
+    },
+
+    async resetPassword({ username, code, new_password }) {
+      const res = await send('/functions/v1/reset-password',
+        { username, code, new_password, owner_reset: false }, signed());
+      const body = await readJson(res);
+      if (!res.ok || !body.ok) return { ok: false, error: body.error || 'could not change the password.' };
+      return { ok: true, username: body.username };
+    },
+  };
+}
+
+// A recovery code is the only way back into an account when the password is gone,
+// because hush.local has no mailbox to send a link to. Same shape as the one the
+// live app makes, so a code saved in either app works in the other.
+
+// no I, O, 0 or 1: a code gets read off paper and typed back in
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function makeRecoveryCode(fill) {
+  const bytes = new Uint8Array(12);
+  if (fill) fill(bytes);
+  else if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  let raw = '';
+  for (let i = 0; i < bytes.length; i++) raw += ALPHABET[bytes[i] % ALPHABET.length];
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+}
+
+// what a person typed becomes the one shape the server hashes
+function normalizeRecoveryCode(value) {
+  const raw = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  return raw.replace(/(.{4})(?=.)/g, '$1-');
+}
+
+function isValidRecoveryCode(value) {
+  const raw = normalizeRecoveryCode(value).replace(/-/g, '');
+  if (raw.length !== 12) return false;
+  return [...raw].every((c) => ALPHABET.includes(c));
+}
+
+// Turning rows into the two lists the app shows: who you are talking to, and what
+// was said. Pure functions, so the shapes are checked without a server.
+
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+function dayKey(iso) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// lowercase, like every other label in the app
+function dayLabel(iso, now = new Date()) {
+  const d = new Date(iso);
+  const today = dayKey(now);
+  const yesterday = dayKey(new Date(now.getTime() - 86400000));
+  const k = dayKey(d);
+  if (k === today) return 'today';
+  if (k === yesterday) return 'yesterday';
+  if (now - d < 6 * 86400000) return DAYS[d.getDay()];
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+function clockTime(iso) {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+// the time column in the chat list: a clock today, a short day name this week, a date after
+function listStamp(iso, now = new Date()) {
+  const label = dayLabel(iso, now);
+  if (label === 'today') return clockTime(iso);
+  if (label === 'yesterday') return 'yesterday';
+  if (DAYS.includes(label)) return label.slice(0, 3);
+  return label;
+}
+
+function peerIds({ meId, messages = [], friendships = [] }) {
+  const ids = new Set();
+  for (const m of messages) {
+    if (m.sender === meId && m.recipient) ids.add(m.recipient);
+    if (m.recipient === meId && m.sender) ids.add(m.sender);
+  }
+  for (const f of friendships) {
+    const other = f.requester === meId ? f.addressee : f.requester;
+    if (other) ids.add(other);
+  }
+  ids.delete(meId);
+  return [...ids];
+}
+
+function previewOf(m, meId) {
+  if (m.deleted_at) return 'message deleted';
+  if (m.attachment_type) {
+    const t = m.attachment_type;
+    const mine = m.sender === meId;
+    if (t.startsWith('image')) return mine ? 'you sent a photo' : 'photo';
+    if (t.startsWith('video')) return mine ? 'you sent a video' : 'video';
+    if (t.startsWith('audio')) return mine ? 'you sent a voice note' : 'voice note';
+    return mine ? 'you sent a file' : 'file';
+  }
+  const body = (m.body || '').replace(/\s+/g, ' ').trim();
+  if (!body) return '';
+  return m.sender === meId ? `you: ${body}` : body;
+}
+
+function buildChatList({
+  meId, messages = [], profiles = [], friendships = [], nicknames = [], blocked = [],
+  streaks = {}, now = new Date(),
+} = {}) {
+  const byId = new Map(profiles.map((p) => [p.id, p]));
+  const nickByPeer = new Map(nicknames.map((n) => [n.peer, n.nickname]));
+  const blockedSet = new Set(blocked);
+
+  const last = new Map();
+  const unread = new Map();
+  for (const m of messages) {
+    const peer = m.sender === meId ? m.recipient : m.sender;
+    if (!peer) continue;
+    const seen = last.get(peer);
+    if (!seen || new Date(m.created_at) > new Date(seen.created_at)) last.set(peer, m);
+    if (m.recipient === meId && !m.seen_at && !m.deleted_at) unread.set(peer, (unread.get(peer) || 0) + 1);
+  }
+
+  const rows = peerIds({ meId, messages, friendships }).map((id) => {
+    const profile = byId.get(id);
+    const m = last.get(id);
+    return {
+      id,
+      name: nickByPeer.get(id) || (profile ? (profile.display_name || profile.username || 'someone') : 'someone'),
+      handle: profile ? profile.username : '',
+      last: m ? previewOf(m, meId) : 'no messages yet',
+      at: m ? m.created_at : null,
+      stamp: m ? listStamp(m.created_at, now) : '',
+      unread: unread.get(id) || 0,
+      streak: streaks[id] || 0,
+      blocked: blockedSet.has(id),
+      photo: (profile && profile.avatar_url) || null,
+    };
+  });
+
+  rows.sort((a, b) => {
+    if (!!a.at !== !!b.at) return a.at ? -1 : 1;
+    return new Date(b.at || 0) - new Date(a.at || 0);
+  });
+  return rows;
+}
+
+// the thread, oldest at the bottom, with a divider where the day changes
+function buildThread({ meId, peerId, messages = [], now = new Date() } = {}) {
+  const mine = messages
+    .filter((m) => (m.sender === meId && m.recipient === peerId) || (m.sender === peerId && m.recipient === meId))
+    .slice()
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+  const out = [];
+  let day = null;
+  for (const m of mine) {
+    const k = dayKey(m.created_at);
+    if (k !== day) { out.push({ kind: 'day', label: dayLabel(m.created_at, now) }); day = k; }
+    out.push({
+      kind: 'message',
+      id: m.id,
+      who: m.sender === meId ? 'out' : 'in',
+      text: m.deleted_at ? 'message deleted' : (m.body || ''),
+      at: m.created_at,
+      stamp: clockTime(m.created_at),
+      seen: !!m.seen_at,
+      deleted: !!m.deleted_at,
+      attachment: m.attachment_url
+        ? { url: m.attachment_url, type: m.attachment_type || '', meta: m.attachment_meta || null }
+        : null,
+    });
+  }
+  return out;
+}
+
+function newestPage(rows = [], size = 50) {
+  return rows.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, size);
+}
+
+
+
+
+
+
+
+const chats=[
+  {id:'c1',name:'nour',last:'sent you a voice note',time:'21:44',badge:2},
+  {id:'c2',name:'mxdal',last:'the redesign starts tonight',time:'20:12'},
+  {id:'c3',name:'hush build',last:'mxdal: shipped 1.13.0',time:'tue'},
+  {id:'c4',name:'sara',last:'photo',time:'tue'},
+  {id:'c5',name:'kareem',last:'ok see you then',time:'mon'},
+  {id:'c6',name:'lurkd',last:'you: good game',time:'mon'},
+  {id:'c9',name:'abdulrahman mohamed',last:'see you tomorrow',time:'mon'},
+];
+const thread=[
+  {day:'monday'},
+  {who:'in',text:'did you get the build running'},
+  {who:'out',text:'yes. slow on the first load',stamp:'19:02'},
+  {who:'in',text:'thats the cached copy',stamp:'19:04'},
+  {who:'out',text:'i know',stamp:'19:05'},
+  {day:'tuesday'},
+  {who:'in',text:'hey'},
+  {who:'out',text:'on my way',stamp:'21:36'},
+  {who:'in',text:'you still up'},
+  {who:'in',text:'the redesign starts tonight and the bubbles should hug the text instead of padding out a box',stamp:'21:38'},
+  {who:'out',text:'i know. i have the whole thing in my head',stamp:'21:39'},
+  {who:'in',voice:'0:12',played:.45,stamp:'21:41'},
+  {who:'out',voice:'0:07',played:.15,stamp:'21:43'},
+  {who:'out',text:'thats the one. keep that',stamp:'21:44'},
+  {who:'in',photo:1,stamp:'21:45'},
+  {who:'out',video:'0:14',stamp:'21:46'},
+];
+const SAMPLE_PHOTO='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5Ojf/2wBDAQoKCg0MDRoPDxo3JR8lNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf/wAARCAFoAeADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDxaiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAFooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigAooxRigBaKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigBKKWigAopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKACilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooASilooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAMUYoooAWiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAFopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKAEopaKACilooASilooASilooASilooASilooASiug8FeGv+Ep1WWx+1/ZfLgM2/yt+cMoxjI/vfpWr418A/8ItpUV9/af2rzJxDs+z7MZVjnO4/3f1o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RQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFACUUtFAC0UUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAtFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAlFLRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQB//9k=';
+const wave=[6,10,14,8,12,15,7,11,13,6,10,14,9,12,7,11,15,8,13,6,10,12,7,14,9,11];
+const BARS=26;
+const el=(h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstElementChild;};
+
+// ── what is actually there ──────────────────────────────────────────────────
+// The list and the thread read the same rows the live app reads, through the person's
+// own token, so row level security decides what comes back. With no session, or in
+// demo, the sample conversations below are what shows.
+const S={me:null,messages:[],profiles:[],friendships:[],nicknames:[],blocked:[],streaks:{},chats:[],loaded:false,error:''};
+
+async function loadReal(){
+  const session=db.session();
+  if(!session||!session.access_token||!session.user) return;
+  const token=session.access_token, me=session.user.id;
+  S.me=me;
+  try{
+    const [msgs,friends,nicks,blocks]=await Promise.all([
+      db.select('messages',{select:'*',or:`(sender.eq.${me},recipient.eq.${me})`,order:'created_at.desc',limit:'400'},{token}),
+      db.select('friendships',{select:'requester,addressee',or:`(requester.eq.${me},addressee.eq.${me})`},{token}),
+      db.select('nicknames',{select:'peer,nickname',owner:`eq.${me}`},{token}),
+      db.select('blocks',{select:'blocked',blocker:`eq.${me}`},{token}),
+    ]);
+    S.messages=msgs.data||[];
+    S.friendships=friends.data||[];
+    S.nicknames=nicks.data||[];
+    S.blocked=(blocks.data||[]).map(b=>b.blocked);
+    const peers=[...new Set(S.messages.flatMap(m=>[m.sender,m.recipient]).filter(id=>id&&id!==me))];
+    if(peers.length){
+      const prof=await db.select('profiles',{select:'id,username,display_name,avatar_url',id:`in.(${peers.join(',')})`},{token});
+      S.profiles=prof.data||[];
+    }
+    S.chats=buildChatList({meId:me,messages:S.messages,profiles:S.profiles,friendships:S.friendships,nicknames:S.nicknames,blocked:S.blocked,streaks:S.streaks});
+    S.loaded=true;
+  }catch(e){ S.error=e.message||'could not load your chats'; }
+}
+
+// the real rows when there are any, the sample ones otherwise
+function chatRows(){ return S.chats.length?S.chats:chats; }
+function chatById(id){ return chatRows().find(x=>x.id===id)||chatRows()[0]; }
+
+function threadRows(id){
+  if(!S.loaded||!S.chats.length) return thread;
+  const built=buildThread({meId:S.me,peerId:id,messages:S.messages});
+  const out=[];
+  for(const item of built){
+    if(item.kind==='day') out.push({day:item.label});
+    else if(item.attachment&&String(item.attachment.type).startsWith('audio')) out.push({who:item.who,voice:'0:07',played:0,stamp:item.stamp});
+    else if(item.attachment&&String(item.attachment.type).startsWith('image')) out.push({who:item.who,photo:item.attachment.url,stamp:item.stamp});
+    else if(item.attachment&&String(item.attachment.type).startsWith('video')) out.push({who:item.who,video:(item.attachment.meta&&item.attachment.meta.dur)||'video',stamp:item.stamp});
+    else if(item.attachment) out.push({who:item.who,text:'file',stamp:item.stamp});
+    else out.push({who:item.who,text:item.text,stamp:item.stamp});
+  }
+  return out;
+}
+
+// a photo opens on its own, black edge to edge, nothing else on screen
+function openViewer(src){
+  const v=el(`<div class="viewer"><img src="${src}" alt=""/><span class="vclose">${icon('close')||''}</span></div>`);
+  v.querySelector('.vclose').onclick=(e)=>{ e.stopPropagation(); v.remove(); };
+  v.onclick=(e)=>{ if(e.target===v) v.remove(); };
+  app.append(v);
+}
+
+function listScreen(){
+  const s=el(`<section class="screen">
+    <div class="status"><span>9:41</span><span class="sig"><i></i><i></i><i></i></span></div>
+    <header><span class="icon" style="width:16px;height:16px;color:var(--tx2)">${icon('plane')||''}</span><h1>chats</h1><span class="grow"></span>
+      <span class="disc">${icon('search')||''}</span><span class="me">O</span></header>
+    <div class="list"></div>
+    <nav><a class="on" data-tab="chats" href="#/chats">${icon('chats')||''}chats</a><a data-tab="feed">${icon('videos')||''}videos</a><a data-tab="friends">${icon('friends')||''}friends</a><a data-tab="you" href="#/you">${icon('you')||''}you</a></nav>
+  </section>`);
+  s.querySelectorAll('nav a[href]').forEach(a=>{ a.onclick=(e)=>{ e.preventDefault(); router.reset(a.getAttribute('href').replace('#/','')); }; });
+  const list=s.querySelector('.list');
+  for(const c of chatRows()){
+    const r=el(`<div class="row"><span class="av">${c.name[0].toUpperCase()}</span>
+      <span class="mid"><div class="nm">${c.name}</div><div class="ms">${c.last}</div></span>
+      <span class="right"><div class="tm">${c.stamp??c.time??''}</div>${(c.unread||c.badge)?`<div class="badge">${c.unread||c.badge}</div>`:''}</span></div>`);
+    r.onclick=()=>router.go('chat',c.id);
+    list.append(r);
+  }
+  return s;
+}
+
+function chatScreen(id){
+  const c=chatById(id);
+  const s=el(`<section class="screen">
+    <div class="status"><span>9:41</span><span class="sig"><i></i><i></i><i></i></span></div>
+    <header class="chat"><span class="icon" id="bk">${icon('back')||''}</span><span class="av">${c.name[0].toUpperCase()}</span>
+      <span class="who"><span class="nm">${c.name}</span><span class="st">${c.handle?'@'+c.handle:'last seen 21:44'}</span></span>
+      <span class="acts"><span class="icon" id="callv">${icon('call')||''}</span><span class="icon" id="callvid">${icon('video')||''}</span></span></header>
+    <div class="threadwrap"><main class="thread"></main></div>
+    <div class="composer"><span class="disc">${icon('plus')||''}</span>
+      <input class="field" id="comp" placeholder="message" autocomplete="off"/>
+      <span class="recbar" id="recbar"><span class="dot"></span><span class="t" id="rectime">0:00</span><span class="hint">slide to cancel</span></span>
+      <span class="ctl" id="ctl" data-mode="mic">${icon('mic')||''}</span></div>
+  </section>`);
+  const t=s.querySelector('.thread');
+  const bar=s.querySelector('.daybar');
+  for(const m of threadRows(id)){
+    if(m.day){t.append(el(`<div class="day">${m.day}</div>`));continue;}
+    const g=el(`<div class="grp ${m.who}"></div>`);
+    if(m.voice){
+      const played=Math.round(BARS*(m.played??0.45));
+      const bars=Array.from({length:BARS},(_,i)=>`<i class="${i<played?'p':''}" style="height:${wave[i%wave.length]}px"></i>`).join('');
+      g.append(el(`<div class="bub ${m.who} voice-b"><span class="voice"><span class="play">${icon('play')||'play'}</span><span class="wave">${bars}</span><span class="dur">${m.voice}</span></span></div>`));
+    } else if(m.photo){
+      const box=el(`<div class="bub ${m.who} media"><img src="${m.photo===1?SAMPLE_PHOTO:m.photo}" alt=""/></div>`);
+      box.querySelector('img').onclick=()=>openViewer(box.querySelector('img').src);
+      g.append(box);
+    } else if(m.video){
+      const box=el(`<div class="bub ${m.who} media"><img src="${m.poster||SAMPLE_PHOTO}" alt=""/><span class="vplay"><span class="play">${icon('play')||''}</span></span><span class="vdur">${m.video}</span></div>`);
+      box.onclick=()=>openViewer(m.poster||SAMPLE_PHOTO);
+      g.append(box);
+    } else g.append(el(`<div class="bub ${m.who}">${m.text}</div>`));
+    if(m.stamp) g.append(el(`<div class="stamp">${m.stamp}</div>`));
+    t.append(g);
+  }
+  s.querySelector('#bk').onclick=()=>router.back();
+
+  // One control in one place: record when there is nothing to send, send when there is.
+  // Hold to talk, let go to send, slide away to cancel. A recorded note waiting to go keeps
+  // the control on send.
+  const comp=s.querySelector('#comp'), ctl=s.querySelector('#ctl'), recbar=s.querySelector('#recbar'), rectime=s.querySelector('#rectime');
+  let pending=null;
+  const MIC=icon('mic')||'', SEND=icon('plane')||'';
+  const syncCtl=()=>{
+    const mode=(comp.value.trim().length || pending) ? 'send' : 'mic';
+    if(ctl.dataset.mode===mode) return;
+    ctl.dataset.mode=mode;
+    ctl.innerHTML = mode==='send' ? SEND : MIC;
+    ctl.classList.remove('swap'); void ctl.offsetWidth; ctl.classList.add('swap');
+  };
+  comp.addEventListener('input',syncCtl);
+  syncCtl();
+
+  const addNote=(secs)=>{
+    const g=document.createElement('div'); g.className='grp out';
+    const bars=Array.from({length:BARS},(_,i)=>`<i style="height:${wave[i%wave.length]}px"></i>`).join('');
+    g.innerHTML=`<div class="bub out voice-b"><span class="voice"><span class="play">${icon('play')||''}</span><span class="wave">${bars}</span><span class="dur">0:${String(secs).padStart(2,'0')}</span></span></div><div class="stamp">now</div>`;
+    t.append(g); t.scrollTop=t.scrollHeight;
+  };
+
+  let rec=null;
+  const startRec=(e)=>{
+    if(ctl.dataset.mode!=='mic' || rec) return;
+    rec={start:Date.now(),x:e.clientX,cancelled:false,timer:null};
+    ctl.dataset.rec='1'; recbar.classList.add('on'); comp.style.display='none'; rectime.textContent='0:00';
+    rec.timer=setInterval(()=>{ const s=Math.floor((Date.now()-rec.start)/1000); rectime.textContent='0:'+String(s).padStart(2,'0'); },200);
+    try{ ctl.setPointerCapture(e.pointerId); }catch{}
+  };
+  const moveRec=(e)=>{ if(!rec) return; if(Math.abs(e.clientX-rec.x)>60) rec.cancelled=true; recbar.querySelector('.hint').textContent = rec.cancelled ? 'release to cancel' : 'slide to cancel'; };
+  const endRec=()=>{
+    if(!rec) return;
+    clearInterval(rec.timer);
+    const secs=Math.max(1,Math.round((Date.now()-rec.start)/1000));
+    const wasCancelled=rec.cancelled; rec=null;
+    ctl.dataset.rec='0'; recbar.classList.remove('on'); comp.style.display=''; recbar.querySelector('.hint').textContent='slide to cancel';
+    if(!wasCancelled) addNote(secs);
+    syncCtl();
+  };
+  ctl.addEventListener('pointerdown',startRec);
+  ctl.addEventListener('pointermove',moveRec);
+  ctl.addEventListener('pointerup',endRec);
+  ctl.addEventListener('pointercancel',endRec);
+  ctl.addEventListener('click',()=>{
+    if(ctl.dataset.mode!=='send') return;
+    const text=comp.value.trim();
+    if(!text) return;
+    const g=document.createElement('div'); g.className='grp out';
+    g.innerHTML='<div class="bub out"></div><div class="stamp">now</div>';
+    g.querySelector('.bub').textContent=text;
+    t.append(g); comp.value=''; t.scrollTop=t.scrollHeight; syncCtl();
+  });
+  // a chat opens on the newest message, not the top of the history
+  const params=new URLSearchParams(location.search);
+  if(params.get('typed')){ comp.value=params.get('typed'); syncCtl(); }
+  if(params.get('rec')){ ctl.dataset.rec='1'; recbar.classList.add('on'); comp.style.display='none'; rectime.textContent='0:03'; }
+  const dbg=params.get('scroll');
+  const toBottom=()=>{ t.scrollTop = dbg==='mid' ? Math.round(t.scrollHeight*0.4) : t.scrollHeight; };
+  requestAnimationFrame(toBottom);
+  setTimeout(toBottom, 120);
+  return s;
+}
+
+const app=document.getElementById('app');
+let shown=null;
+
+// ── accounts ────────────────────────────────────────────────────────────────
+// Same backend and same scheme as the live app: a username is the account, the
+// server sees username@hush.local, and a password reset goes through the recovery
+// code and the reset-password function, because there is no mailbox to mail.
+const SUPABASE_URL='https://qgdicbumwnqahjxunlma.supabase.co';
+const SUPABASE_KEY='sb_publishable_NG2WJjrm8GZln2cGJtO0dA_Ik0KyUwx';
+const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+
+const db=createDb({url:SUPABASE_URL,key:SUPABASE_KEY});
+
+// a stand-in for the server, so the screens can be looked at and clicked through
+// without touching a single real account
+function demoDb(){
+  const users={omaar:'hush1234'};
+  return {
+    async rpc(name,args){ await wait(120); return {data:!(args.u in users),error:null}; },
+    auth:{
+      async signInWithPassword({email,password}){ await wait(650);
+        const u=email.split('@')[0];
+        return users[u]&&users[u]===password?{data:{session:{access_token:'demo'}},error:null}:{data:null,error:{message:'invalid login credentials'}}; },
+      async signUp({email,password}){ await wait(650); users[email.split('@')[0]]=password; return {data:{session:{access_token:'demo'}},error:null}; },
+      async resetPasswordForEmail(){ return {error:{message:'use the recovery code'}}; },
+      async signOut(){}, async getSession(){ return {data:{session:null}}; },
+    },
+  };
+}
+
+const demo = new URLSearchParams(location.search).get('demo');
+const auth = createAuth(demo?demoDb():db);
+let flash='';
+
+function authHead(title,sub){
+  return `<div class="status"><span>9:41</span><span class="sig"><i></i><i></i><i></i></span></div>
+    <div class="atop">${router.canGoBack()?`<span class="icon" id="aback">${icon('back')||''}</span>`:''}</div>
+    <div class="auth">
+      <div class="ttl"><span class="icon">${icon('plane')||''}</span>${title}</div>
+      ${sub?`<div class="asub">${sub}</div>`:''}`;
+}
+
+function signinScreen(){
+  const s=el(`<section class="screen">${authHead('sign in','')}
+      <div class="afld"><span class="at">@</span><input id="u" type="text" placeholder="username" autocapitalize="none" autocorrect="off" spellcheck="false"/></div>
+      <div class="afld"><input id="p" type="password" placeholder="password"/><span class="eye" id="eye">${icon('eye')||''}</span></div>
+      <div class="amsg" id="msg"></div>
+      <div class="grow"></div>
+    </div>
+    <div class="abot"><div class="btn" id="go">sign in</div>
+      <div class="lnk" id="to-up">create an account</div>
+      <div class="lnk2" id="to-reset">forgot your password?</div></div>
+  </section>`);
+  wireAuth(s,{mode:'in',label:'sign in',after:'chats'});
+  s.querySelector('#to-up').onclick=()=>router.go('signup');
+  s.querySelector('#to-reset').onclick=()=>router.go('reset');
+  return s;
+}
+
+function signupScreen(){
+  const s=el(`<section class="screen">${authHead('create account','a username is the whole account. no email, no phone number.')}
+      <div class="afld"><span class="at">@</span><input id="u" type="text" placeholder="pick a username" autocapitalize="none" autocorrect="off" spellcheck="false"/></div>
+      <div class="afld"><input id="p" type="password" placeholder="a password, 8 or more"/><span class="eye" id="eye">${icon('eye')||''}</span></div>
+      <div class="amsg" id="msg"></div>
+      <div class="grow"></div>
+    </div>
+    <div class="abot"><div class="btn" id="go">continue</div>
+      <div class="lnk" id="to-in">already have an account</div></div>
+  </section>`);
+  wireAuth(s,{mode:'up',label:'continue',after:'chats'});
+  s.querySelector('#to-in').onclick=()=>router.go('signin');
+  return s;
+}
+
+function resetScreen(){
+  const s=el(`<section class="screen">${authHead('forgot password','the recovery code you saved when you made the account, and the password you want now.')}
+      <div class="afld"><span class="at">@</span><input id="u" type="text" placeholder="username" autocapitalize="none" autocorrect="off" spellcheck="false"/></div>
+      <div class="afld"><input id="c" type="text" placeholder="recovery code" autocapitalize="characters" autocorrect="off" spellcheck="false" style="letter-spacing:.12em"/></div>
+      <div class="afld"><input id="p" type="password" placeholder="new password"/><span class="eye" id="eye">${icon('eye')||''}</span></div>
+      <div class="amsg" id="msg"></div>
+      <div class="grow"></div>
+    </div>
+    <div class="abot"><div class="btn" id="go">set the new password</div>
+      <div class="lnk" id="to-in">back to sign in</div></div>
+  </section>`);
+  const u=s.querySelector('#u'), c=s.querySelector('#c'), pw=s.querySelector('#p'),
+        msg=s.querySelector('#msg'), go=s.querySelector('#go'), eye=s.querySelector('#eye');
+  const aback=s.querySelector('#aback'); if(aback) aback.onclick=()=>router.back();
+  s.querySelector('#to-in').onclick=()=>router.go('signin');
+  const say=(t,strong)=>{ msg.textContent=t||''; msg.classList.toggle('on',!!strong); };
+  eye.onclick=()=>{ const hidden=pw.type==='password'; pw.type=hidden?'text':'password'; eye.innerHTML=icon(hidden?'eyeoff':'eye')||''; };
+  let busy=false;
+  const submit=async()=>{
+    if(busy) return;
+    const username=normalizeUsername(u.value), code=c.value.trim(), pass=pw.value;
+    if(!username){ say('enter your username first.'); return; }
+    if(!code){ say('enter the recovery code you saved.'); return; }
+    if(pass.length<8){ say('the new password needs at least 8 characters.'); return; }
+    busy=true; go.textContent='working'; go.setAttribute('disabled',''); say('');
+    try{
+      if(demo){ await wait(650); }
+      else{
+        const out=await db.resetPassword({username,code,new_password:pass});
+        if(!out.ok) throw new Error(out.error);
+      }
+      flash='password changed. sign in with the new one.';
+      router.reset('signin');
+    }catch(e){ say(e.message||'could not reach the server.'); }
+    finally{ busy=false; go.textContent='set the new password'; go.removeAttribute('disabled'); }
+  };
+  go.onclick=submit;
+  pw.addEventListener('keydown',e=>{ if(e.key==='Enter') submit(); });
+  const q=new URLSearchParams(location.search);
+  if(q.get('u')) u.value=q.get('u');
+  if(q.get('c')) c.value=q.get('c');
+  if(q.get('p')) pw.value=q.get('p');
+  if(q.get('reveal')){ pw.type='text'; eye.innerHTML=icon('eyeoff')||''; }
+  if(q.get('msg')) say(q.get('msg'),true);
+  if(q.get('busy')){ go.textContent='working'; go.setAttribute('disabled',''); }
+  return s;
+}
+
+function wireAuth(s,{mode,label,after}){
+  const u=s.querySelector('#u'), p=s.querySelector('#p'), msg=s.querySelector('#msg'),
+        btn=s.querySelector('#go'), eye=s.querySelector('#eye');
+  const aback=s.querySelector('#aback'); if(aback) aback.onclick=()=>router.back();
+  const say=(t,strong)=>{ msg.textContent=t||''; msg.classList.toggle('on',!!strong); };
+  eye.onclick=()=>{ const hidden=p.type==='password'; p.type=hidden?'text':'password'; eye.innerHTML=icon(hidden?'eyeoff':'eye')||''; };
+  if(flash){ say(flash,true); flash=''; }
+  let busy=false;
+  const submit=async()=>{
+    if(busy) return;
+    const username=normalizeUsername(u.value), password=p.value;
+    const problem=validate({mode,username,password});
+    if(problem){ say(problem); return; }
+    busy=true; btn.textContent=mode==='up'?'making the account':'signing in'; btn.setAttribute('disabled',''); say('');
+    try{
+      const free=await auth.available(username);
+      if(mode==='in'&&free){ say('no account is using @'+username+'. create one.'); return; }
+      if(mode==='up'&&!free){ say('@'+username+' is taken. try another.'); return; }
+      if(mode==='up') await auth.signUp({username,password});
+      else await auth.signIn({username,password});
+      loadReal().then(()=>render(router.current()));
+      router.reset(recoveryDone()?after:'recovery');
+    }catch(e){ say(e.message||'something went wrong. try again.'); }
+    finally{ busy=false; btn.textContent=label; btn.removeAttribute('disabled'); }
+  };
+  btn.onclick=submit;
+  p.addEventListener('keydown',e=>{ if(e.key==='Enter') submit(); });
+  u.addEventListener('keydown',e=>{ if(e.key==='Enter') p.focus(); });
+  const q=new URLSearchParams(location.search);
+  if(q.get('u')) u.value=q.get('u');
+  if(q.get('p')) p.value=q.get('p');
+  if(q.get('reveal')){ p.type='text'; eye.innerHTML=icon('eyeoff')||''; }
+  if(q.get('msg')) say(q.get('msg'),true);
+  if(q.get('busy')){ btn.textContent=mode==='up'?'making the account':'signing in'; btn.setAttribute('disabled',''); }
+}
+
+// ── you ─────────────────────────────────────────────────────────────────────
+function youScreen(){
+  const me={name:'Omaar',handle:'omaar',friends:128,videos:34,since:24,storage:'1.2 gb',theme:'dark'};
+  const row=(ic,label,val)=>`<div class="srow"><div class="i">${icon(ic)||''}</div><div>${label}</div><div class="val">${val||''}</div><div class="chev">${icon('chev')||''}</div></div><div class="hair inset"></div>`;
+  const s=el(`<section class="screen">
+    <div class="status"><span>9:41</span><span class="sig"><i></i><i></i><i></i></span></div>
+    <div class="ptop"><span class="icon l" id="yback">${icon('back')||''}</span><span style="flex:1"></span><span class="icon r" id="yedit">${icon('edit')||''}</span></div>
+    <div class="phead">
+      <div class="avbig">${me.name[0].toUpperCase()}</div>
+      <div class="pname">${me.name}</div>
+      <div class="phandle">@${me.handle}</div>
+      <div class="stats">
+        <div class="stat"><div class="n">${me.friends}</div><div class="l">friends</div></div>
+        <div class="vline"></div>
+        <div class="stat"><div class="n">${me.videos}</div><div class="l">videos</div></div>
+        <div class="vline"></div>
+        <div class="stat"><div class="n">${me.since}</div><div class="l">since</div></div>
+      </div>
+      <div class="pbtns"><div class="btn">edit profile</div><div class="btn ghost">share</div></div>
+    </div>
+    <div class="pbody">
+      <div class="sec"><div class="micro">account</div></div>
+      ${row('bell','notifications','')}
+      ${row('theme','theme',me.theme)}
+      ${row('lock','privacy','')}
+      ${row('key','recovery code',recoveryDone()?'saved':'not saved')}
+      ${row('storage','storage',me.storage)}
+    </div>
+  </section>`);
+  s.querySelector('#yback').onclick=()=>router.reset('chats');
+  const rows=s.querySelectorAll('.srow');
+  if(rows[3]) rows[3].onclick=()=>router.go('recovery','settings');
+  return s;
+}
+
+// ── recovery code ───────────────────────────────────────────────────────────
+// Asked once, after the update, and reachable from settings for ever after. The code
+// is saved the moment it is made, so closing the screen early never leaves someone
+// with nothing. Skipping is remembered and never asked again.
+const RECOVERY_FLAG='hush.recovery';
+const recoveryDone=()=>{ try{ return !!JSON.parse(localStorage.getItem(RECOVERY_FLAG)||'null'); }catch{ return false; } };
+const markRecovery=()=>{ try{ localStorage.setItem(RECOVERY_FLAG,JSON.stringify({at:Date.now()})); }catch{} };
+
+function recoveryScreen({from='prompt'}={}){
+  const s=el(`<section class="screen">
+    <div class="status"><span>9:41</span><span class="sig"><i></i><i></i><i></i></span></div>
+    <div class="atop">${router.canGoBack()?`<span class="icon" id="rback">${icon('back')||''}</span>`:''}</div>
+    <div class="auth">
+      <div class="ttl"><span class="icon">${icon('plane')||''}</span>recovery code</div>
+      <div class="asub">if you forget your password, this is the only way back in. hush cannot see it, and cannot reset it for you.</div>
+      <div class="codebox"><div class="code" id="code">&middot;&middot;&middot;&middot;</div><div class="codenote" id="note">making one</div></div>
+      <div class="amsg" id="msg"></div>
+      <div class="grow"></div>
+    </div>
+    <div class="abot"><div class="btn" id="saved" disabled>i saved it</div>
+      <div class="lnk" id="skip">${from==='prompt'?'not now':'close'}</div></div>
+  </section>`);
+  const codeEl=s.querySelector('#code'), note=s.querySelector('#note'),
+        msg=s.querySelector('#msg'), btn=s.querySelector('#saved'), skip=s.querySelector('#skip');
+  const back=s.querySelector('#rback'); if(back) back.onclick=()=>router.back();
+  const leave=()=>{ router.reset('chats'); };
+  skip.onclick=()=>{ markRecovery(); leave(); };
+  btn.onclick=()=>{ markRecovery(); leave(); };
+
+  let busy=false;
+  const make=async()=>{
+    if(busy) return;
+    busy=true; btn.setAttribute('disabled',''); msg.textContent='';
+    note.textContent='saving it to your account';
+    const code=makeRecoveryCode();
+    codeEl.textContent=code;
+    try{
+      if(demo){ await wait(400); }
+      else{
+        const session=db.session();
+        if(!session||!session.access_token) throw new Error('you need to be signed in to save a recovery code.');
+        const out=await db.rpc('set_recovery_code',{code},{token:session.access_token});
+        if(out.error) throw new Error('could not save it. try again.');
+      }
+      note.textContent='write it down somewhere off your phone. it works once, and making a new one replaces it.';
+      btn.removeAttribute('disabled');
+      btn.textContent='i saved it';
+      btn.onclick=()=>{ markRecovery(); leave(); };
+    }catch(e){
+      note.textContent='nothing was saved';
+      msg.textContent=e.message||'could not reach the server.';
+      btn.textContent='try again';
+      btn.removeAttribute('disabled');
+      btn.onclick=make;
+    }finally{ busy=false; }
+  };
+  make();
+  return s;
+}
+
+function render(route){
+  const next = route.name==='chat' ? chatScreen(route.params[0])
+    : route.name==='signin' ? signinScreen()
+    : route.name==='signup' ? signupScreen()
+    : route.name==='reset' ? resetScreen()
+    : route.name==='you' ? youScreen()
+    : route.name==='recovery' ? recoveryScreen({from:route.params[0]==='settings'?'settings':'prompt'})
+    : listScreen();
+  next.classList.add('enter');
+  if(shown){ const old=shown; old.classList.add('leave'); setTimeout(()=>old.remove(),320); }
+  app.append(next); shown=next;
+}
+const router=createRouter({ onChange:render, setHash:(h)=>{history.replaceState(null,'',h);} });
+addEventListener('hashchange',()=>router.sync(location.hash));
+// a pasted link wins; otherwise a signed-in person lands on their chats and
+// everyone else starts at the door
+(async()=>{
+  let start=location.hash, session=null;
+  if(!demo){ try{ session=(await db.auth.getSession()).data.session; }catch{} }
+  if(!start) start=demo?'#/chats':session?(recoveryDone()?'#/chats':'#/recovery'):'#/signin';
+  router.sync(start);
+  if(session) loadReal().then(()=>render(router.current()));
+})();
+
+</script>
+</body>
+</html>
